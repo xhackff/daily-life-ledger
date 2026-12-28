@@ -1,0 +1,155 @@
+@import "tailwindcss";
+
+/* ─────────────────────────────────────────────────────────────
+   日常台账 · 军绿设计系统（Tailwind 4 CSS 变量）
+   适老化三档字号：data-font-scale 挂在根 <html>（由 AppContext 写入）
+     standard / large（默认） / xlarge
+   根字号 html font-size 切换 → 所有 rem 尺寸联动；
+   同时提供控件尺寸/间距/字号 CSS 变量供组件与 recharts 读取。
+   ───────────────────────────────────────────────────────────── */
+
+:root {
+  /* 品牌色板（需求文档第 11 节） */
+  --olive-900: #3f4a36;
+  --olive-700: #46533a;
+  --olive-500: #6b7a52;
+  --khaki: #c8b98a;
+  --bg-cream: #f6f3ea;
+  --card-white: #ffffff;
+  --card-beige: #efeadf;
+  --income: #4f6b3a;
+  --expense: #a8543f;
+  --warn-amber: #b7791f;
+
+  /* 语义变量 */
+  --background: var(--bg-cream);
+  --foreground: #2c3027;
+  --card: var(--card-white);
+  --card-border: #e2dccd;
+  --muted: var(--card-beige);
+  --muted-foreground: #5f6355;
+  --primary: var(--olive-700);
+  --primary-foreground: #ffffff;
+  --secondary: var(--olive-500);
+  --accent: var(--khaki);
+  --border: var(--card-border);
+  --input: var(--card-border);
+  --ring: var(--olive-700);
+
+  --font-sans:
+    -apple-system, BlinkMacSystemFont, "Helvetica Neue", "PingFang SC",
+    "Noto Sans SC", "Microsoft YaHei", "Tahoma", sans-serif;
+}
+
+/* ── 档位 1：标准（16px 基准，供偏好紧凑界面时使用） ── */
+:root,
+[data-font-scale="standard"] {
+  --root-font-size: 16px;
+  --fs-xs: 0.75rem;
+  --fs-sm: 0.875rem;
+  --fs-base: 1rem;
+  --fs-md: 1.0625rem;
+  --fs-lg: 1.1875rem;
+  --fs-xl: 1.375rem;
+  --fs-2xl: 1.625rem;
+  --fs-money: 1.75rem;
+  --control-min-h: 48px;
+  --control-min-h-lg: 52px;
+  --card-pad: 1rem;
+  --gap: 0.75rem;
+  --nav-h: 64px;
+  --chart-fs: 12px;
+  --radius: 14px;
+}
+
+/* ── 档位 2：大（默认，17px 基准，老人友好） ── */
+[data-font-scale="large"] {
+  --root-font-size: 17px;
+  --fs-xs: 0.8125rem;
+  --fs-sm: 0.9375rem;
+  --fs-base: 1.0625rem;
+  --fs-md: 1.125rem;
+  --fs-lg: 1.25rem;
+  --fs-xl: 1.4375rem;
+  --fs-2xl: 1.6875rem;
+  --fs-money: 1.875rem;
+  --control-min-h: 50px;
+  --control-min-h-lg: 54px;
+  --card-pad: 1.125rem;
+  --gap: 0.875rem;
+  --nav-h: 68px;
+  --chart-fs: 13px;
+  --radius: 16px;
+}
+
+/* ── 档位 3：特大（18px 基准，弱视力场景） ── */
+[data-font-scale="xlarge"] {
+  --root-font-size: 18px;
+  --fs-xs: 0.875rem;
+  --fs-sm: 1rem;
+  --fs-base: 1.125rem;
+  --fs-md: 1.1875rem;
+  --fs-lg: 1.3125rem;
+  --fs-xl: 1.5rem;
+  --fs-2xl: 1.75rem;
+  --fs-money: 2rem;
+  --control-min-h: 52px;
+  --control-min-h-lg: 58px;
+  --card-pad: 1.25rem;
+  --gap: 1rem;
+  --nav-h: 72px;
+  --chart-fs: 14px;
+  --radius: 18px;
+}
+
+html {
+  font-size: var(--root-font-size);
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  background: var(--background);
+  color: var(--foreground);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+#root {
+  min-height: 100dvh;
+}
+
+/* 金额/编号等宽表格数字 */
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* 控件统一最小高度（≥48px 触控目标） */
+.lf-control {
+  min-height: var(--control-min-h);
+}
+.lf-control-lg {
+  min-height: var(--control-min-h-lg);
+}
+
+/* 按钮基础过渡 */
+button:not(:disabled) {
+  transition:
+    transform 160ms ease,
+    background-color 160ms ease,
+    border-color 160ms ease,
+    color 160ms ease;
+}
+button:not(:disabled):active {
+  transform: scale(0.97);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  button:not(:disabled) {
+    transition: none;
+  }
+  button:not(:disabled):active {
+    transform: none;
+  }
+}

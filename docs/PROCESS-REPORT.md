@@ -1,0 +1,262 @@
+# 日常台账 · 项目流程报告（0.1.0）
+
+> 工程根：`/home/user/Doubao/chats/38456161185018370/daily-ledger-app`
+> 报告日期：2026-12-28（Asia/Shanghai，UTC+8）
+> 配套文档：`docs/CONTRACT.md`（冻结契约）、`docs/BUILD-REPORT.md`（构建打包事实）、`docs/USAGE-REPORT.md`（功能对照代码）、根目录《日常台账-安卓安装与使用教程.md》。
+> 说明：本报告记录需求确认、选型、骨架搭建、并行开发、集成打包与验证的全过程；构建命令、产物大小、校验值以 `BUILD-REPORT.md` 为准，此处不重复堆砌命令。
+
+## 1. 需求确认
+
+### 1.1 目标
+
+为安卓本地记录场景构建「日常台账」App，覆盖日结打卡、日常收支、小票 / 称重标签凭证、网购订单与取件码、血压 / 用药 / 喝水备忘、统计图表与 JSON 备份；数据默认只存本机，第一版不做账号与云端同步。
+
+### 1.2 需求来源
+
+- 需求文档：`产品思路-2026-12-28.md`。
+- 地基阶段追加的 MVP 硬需求（适老化大字与高对比）：
+  1. 全局默认大字版；设置提供 `标准 / 大 / 特大` 三档字号，`fontScale: 'standard' | 'large' | 'xlarge'`，默认 `'large'`；切换即时生效并持久化，重启保持。
+  2. 根字号 rem + 控件尺寸 token 全局联动；按钮、输入框、卡片、底部导航、弹窗、状态提示、图表标签随档放大；触控目标尽量 ≥48px。
+  3. 金额、取件码、血压 / 心率、喝水量等关键数字大号粗体 `tabular-nums`；状态不能只靠颜色，须同时有文字 / 图标。
+  4. 新增设置页路由 `/settings`（不占底部标签，由今日 / 统计页头部齿轮进入），含字号三档、大字号说明、备份 / 恢复入口、关于与版本；字号切换必须真实生效。
+  5. `CONTRACT.md` 写清 `fontScale` 字段与默认值、`data-font-scale` 挂载位置、字号 / 间距 / 控件尺寸 CSS 变量名与三档取值、UI 组件最小高度约定、图表字号跟随方式、各功能页适老检查清单。
+
+### 1.3 明确边界（需求阶段冻结）
+
+- 不做账号、云端同步、多设备同步；不接入云端 OCR / 视觉识别密钥；不登录购物平台、不自动抓单。
+- 健康记录仅为个人备忘，不构成医疗诊断。
+- 系统通知、分享跳转、文件选择、识别效果与图表渲染需安卓真机验证；Web 环境安全降级。
+
+## 2. 技术选型与复用
+
+### 2.1 选型与版本（实测安装）
+
+| 类别 | 选型 | 版本 |
+| --- | --- | --- |
+| 框架 | React / React DOM | 19.3.1 |
+| 构建 | Vite | 8.4.6 |
+| 语言 | TypeScript | 5.9.3 |
+| 样式 | Tailwind CSS | 4.3.5（CSS 变量 token） |
+| 路由 | react-router-dom | 7.18.8（HashRouter，兼容 WebView） |
+| 图表 | recharts | 2.15.4 |
+| 图标 | lucide-react | 1.96.0 |
+| 日期 | date-fns | 4.4.0 |
+| 提示 | sonner | 2.0.8 |
+| 原生容器 | Capacitor core / cli / android | 6.2.4（锁定 6，未升 7；7 需 Java 21） |
+| 原生插件 | camera / filesystem / local-notifications / share | 6.1.3 / 6.0.4 / 6.1.3 / 6.0.4 |
+| 条码解码 | @zxing/library | 0.21.3 |
+| OCR | tesseract.js | 5.1.1 |
+
+### 2.2 复用原则
+
+- 参考同目录既有工程 `yixun-food-record` 的 React + Vite + TS + Tailwind 4 + Capacitor 6 工程结构与打包流程；**不复用其业务代码与数据**。
+- Capacitor 锁定 6.2.4；Gradle 8.9、JDK 17、Android SDK platform 34 / build-tools 34.0.0。
+- 图表优先 recharts，未引入 echarts。
+
+## 3. 工程骨架、数据层与冻结契约
+
+### 3.1 目录骨架（`src/`）
+
+```
+src/
+├── App.tsx                     # HashRouter + 路由表
+├── main.tsx                    # Provider、Toaster、挂载入口
+├── index.css                   # 主题色 + 三档字号 / 尺寸 token
+├── types/index.ts              # 实体类型与枚举（冻结）
+├── lib/
+│   ├── db.ts                   # IndexedDB 读写、导出 / 导入 / 清空 / 体积估算
+│   ├── format.ts               # 金额、日期、工时、掩码、分类常量
+│   ├── ids.ts                  # 本地唯一 id
+│   ├── services.ts            # 拍照压缩、分享、备份、本地通知封装
+│   └── utils.ts                # cn() 类名合并
+├── store/AppContext.tsx        # useApp 全局状态与持久化
+├── components/
+│   ├── layout/AppLayout.tsx    # 头部 + Outlet + 设置齿轮入口
+│   ├── layout/BottomNav.tsx    # 六个底部标签
+│   └── ui/                     # 大控件组件（按钮、卡片、表单、弹窗、掩码等）
+└── pages/                      # 业务页面（见第 4 节分工）
+```
+
+### 3.2 数据层
+
+- IndexedDB 数据库 `daily-ledger-db`，仓库 `state`，文档 key `daily-ledger-state-v1`，结构版本 `SCHEMA_VERSION = 1`。
+- 单文档保存七个集合：`workCheckins`、`transactions`、`orders`、`healthBP`、`medications`、`medLogs`、`waterLogs`，外加 `settings` 与 `meta`。
+- 持久化 300ms 防抖；导入校验七个集合必须为数组，`settings.fontScale` 非法回退 `large`。
+- 图片统一为压缩 JPEG dataURL（长边 ≤1280，质量 0.8），不把本地文件路径作为唯一引用。
+
+### 3.3 全局状态契约
+
+`useApp()` 返回 `state / setState / upsert / remove / getById / updateSettings / setFontScale / importState / resetAll / storageEstimate / loaded`。新增记录走 `genId()` + `nowStamps()` + `upsert`；页面不手动调用保存。
+
+### 3.4 冻结契约
+
+`docs/CONTRACT.md` 记录：技术栈版本、目录与路由归属、实体字段、Context 方法签名、原生服务限制、UI 组件 Props、适老化 token 取值表、图表字号跟随约定、适老检查清单与边界。并行开发阶段不得擅自修改共享类型、Context 签名、路由路径与设计 token。
+
+### 3.5 路由表
+
+| 路径 | 页面 | 底部标签 | 归属 |
+| --- | --- | --- | --- |
+| `/today` | TodayPage | 今日 | A |
+| `/ledger` | LedgerPage | 账本 | A |
+| `/orders` | OrdersPage | 订单 | B |
+| `/capture` | CapturePage | 拍照 | A |
+| `/health` | HealthPage | 健康 | C |
+| `/stats` | StatsPage | 统计 | C |
+| `/settings` | SettingsPage | 不占底部导航；头部齿轮进入 | 共享 |
+| `*` | 重定向 `/today` | — | — |
+
+## 4. 并行开发分工与文件清单
+
+### 4.1 A 组：今日 / 账本 / 拍照
+
+| 文件 | 职责 |
+| --- | --- |
+| `src/pages/today/TodayPage.tsx` | 概览汇总、快捷操作、日结打卡列表、最近收支、待取件提醒 |
+| `src/pages/today/components/CheckinFormSheet.tsx` | 日结打卡表单（班次、上下班时间、工时、金额、结算状态、支付方式、备注） |
+| `src/pages/ledger/LedgerPage.tsx` | 筛选搜索、汇总、明细列表、凭证预览、编辑删除入口 |
+| `src/pages/ledger/components/TxFormSheet.tsx` | 收支表单（方向、分类、金额、时间、商家、支付方式、凭证、关联打卡） |
+| `src/pages/capture/CapturePage.tsx` | 拍照入口、通用商品 / 物体辅助、外部分享兜底、手动录入保存 |
+| `src/pages/capture/components/ReceiptSheet.tsx` | 小票入账：商品明细增删改、总计、照片、条码与 OCR 留痕 |
+| `src/pages/capture/components/WeighLabelSheet.tsx` | 称重标签：重量 / 单价 / 数量 / 总价、公式展示、可改总价 |
+| `src/pages/capture/lib/recognition.ts` | zxing 图片解码、图片增强、tesseract OCR 封装、称重标签解析与计价公式 |
+
+### 4.2 B 组：订单
+
+| 文件 | 职责 |
+| --- | --- |
+| `src/pages/orders/OrdersPage.tsx` | 待取件卡片、筛选搜索、按状态分组列表、页面级取件状态操作 |
+| `src/pages/orders/components/OrderCard.tsx` | 待取件大卡片：商品、取件码、驿站、时间、金额、一键已取件 |
+| `src/pages/orders/components/OrderListItem.tsx` | 全部订单列表项：平台、商品、金额、状态文字 + 图标、掩码单号 / 取件码 |
+| `src/pages/orders/components/OrderFormSheet.tsx` | 订单表单、截图凭证、支出关联（避免重复扣账）、取件提醒调度、删除订单与关联支出选项 |
+| `src/pages/orders/components/statusMeta.ts` | 平台常量、状态标签 / 图标、时间格式与通知 id 哈希 |
+
+### 4.3 C 组：健康 / 统计
+
+| 文件 | 职责 |
+| --- | --- |
+| `src/pages/health/HealthPage.tsx` | 血压、用药、喝水卡片容器 |
+| `src/pages/health/components/BpCard.tsx` | 血压记录新增 / 编辑 / 删除、等级提示、血压图表接入 |
+| `src/pages/health/components/MedCard.tsx` | 药品与剂量、计划时间、服药打卡结果记录、提醒调度封装调用 |
+| `src/pages/health/components/WaterCard.tsx` | 快捷 / 自定义饮水量、当日总量与目标进度、连续达标天数、目标设置 |
+| `src/pages/health/components/useChartFs.ts` | 健康图表字号读取 `--chart-fs` 并监听档位变化 |
+| `src/pages/stats/StatsPage.tsx` | 时间维度切换、汇总卡片、图表编排、本期小结、备份入口 |
+| `src/pages/stats/components/aggregate.ts` | 收支 / 打卡 / 血压筛选与汇总计算 |
+| `src/pages/stats/components/TrendChart.tsx` | 收入 / 支出 / 结余趋势折线 |
+| `src/pages/stats/components/PieCard.tsx` | 支出 / 收入分类占比环形图 |
+| `src/pages/stats/components/ExpenseBar.tsx` | 每日支出柱状对比 |
+| `src/pages/stats/components/BpTrend.tsx` | 血压趋势图 |
+| `src/pages/stats/components/BackupCard.tsx` | 统计页备份入口卡片 |
+| `src/pages/stats/components/useChartFs.ts` | 统计图表字号跟随 |
+
+### 4.4 共享：设置页与地基组件
+
+| 文件 | 职责 |
+| --- | --- |
+| `src/pages/settings/SettingsPage.tsx` | 字号三档切换、备份 / 恢复 / 清空、关于与版本 |
+| `src/components/ui/` | AppButton、Card、表单控件、Modal / Sheet、EmptyState、StatCard、BigMoney、MaskedText、ConfirmDialog |
+
+## 5. 集成、构建、打包与校验全过程
+
+### 5.1 集成阶段
+
+- 三个并行模块完成后，统一核对路由挂载、Context 方法签名、类型字段与组件 Props 与 `CONTRACT.md` 一致。
+- 识别辅助统一收敛到 `recognition.ts`；条码（zxing）本地解码，OCR（tesseract.js）动态导入并失败降级。
+- 数据写入均经 `upsert` / `remove`；订单通过 `countedAsExpense` 与 `linkedTxId` 关联支出，避免重复扣账。
+
+### 5.2 类型检查与生产构建
+
+- `npm install` 安装依赖；`npm run typecheck`（`tsc -p tsconfig.app.json`）：**0 错误**。
+- `npm run build`（Vite，产物 `dist/static`）：**成功**，3224 模块，约 8.74s。
+- 产物：`index.html`、CSS、Web chunk、src chunk、esm chunk、主 index chunk；主 chunk 超过 500 kB 为体积提示（含 zxing 与 tesseract 运行时），非构建错误。明细见 `BUILD-REPORT.md` 第 5 节。
+
+### 5.3 安卓同步与打包
+
+- `npx cap copy android`：Web 产物同步进 `android/app/src/main/assets/public`；已与 `dist/static` 文件名逐一比对一致。
+- Gradle：`android/` 目录执行 `gradle :app:assembleDebug --no-daemon`，**BUILD SUCCESSFUL**，耗时 100 秒（1m 39s）；仅有依赖版本弃用提示，无编译错误。
+
+### 5.4 APK 校验
+
+- `aapt2 dump badging`：包名 `com.daily.ledger`、versionCode 1、versionName 0.1.0、标签「日常台账」。
+- `apksigner verify --print-certs`：v1、v2 签名通过；v3 / v3.1 / v4 关闭（debug 包常规）；记录证书与公钥 SHA-256。
+- `sha256sum` 计算 APK 文件 SHA-256；记录文件大小。
+- 校验结果与哈希值见 `BUILD-REPORT.md` 第 7 节与 `USAGE-REPORT.md` 第 5 节。
+
+### 5.5 隐私 / 密钥扫描
+
+- 未发现 `.env`、`.env.*`、`*.keystore`、`*.jks`、`key.properties`、`keystore.properties`。
+- `src/` 与 Gradle 配置中无硬编码 API Key、Secret、Token、密码或私钥；工程内无预置个人真实业务数据，初始为空状态。
+- `.gitignore` 覆盖 `node_modules/`、`dist/`、`android/.gradle/`、`android/app/build/`、`android/local.properties`、签名材料、`release/`、`*.apk`。
+- 本轮未执行 git 写操作；仓库目录为初始空状态（无提交、无远程）。
+
+## 6. 测试与验证情况
+
+### 6.1 已完成（工程侧可复核）
+
+| 项目 | 结果 |
+| --- | --- |
+| TypeScript 类型检查 | 0 错误，退出码 0 |
+| Vite 生产构建 | 成功，产物完整同步到安卓 assets |
+| Gradle debug 打包 | BUILD SUCCESSFUL，APK 产出 |
+| 包名 / 版本 / 标签 | aapt2 badging 核对一致 |
+| 签名方案与证书 | apksigner 核对并记录 SHA-256 |
+| 文件完整性 | APK SHA-256 与大小记录在案 |
+| 密钥 / 隐私扫描 | 无密钥文件、无硬编码秘密、无预置真实数据 |
+
+### 6.2 未在真机完成（不得写成已验证）
+
+- 通知权限与后台提醒准时送达；系统分享落地路径；拍照 / 相册原生调用。
+- 条码图片解码成功率；OCR 加载成功率、识别准确率与离线降级表现。
+- recharts 在 WebView 内缩放与字号跟随；各页面在不同安卓尺寸下的排版。
+- debug 签名安装与覆盖安装的实际表现。
+
+### 6.3 验证建议（真机测试清单）
+
+1. 安装 APK，核对桌面图标名称与启动后首页。
+2. 切换三档字号，检查按钮 / 输入框 / 卡片 / 图表标签放大与重启保持。
+3. 分别录入一笔支出、一笔日结打卡、一笔订单、一条血压、一条喝水记录，核对账本 / 订单 / 统计汇总。
+4. 小票与称重标签：拍照 → 查看条码 / OCR 留痕 → 手动补全 → 保存；核对称重公式与可改总价。
+5. 订单关联支出：确认勾选关联后不重复扣账；删除订单时关联支出选项生效。
+6. 导出 JSON 备份，清空数据后导入恢复，核对记录完整。
+7. 授权通知后观察取件 / 服药 / 喝水提醒在后台是否准时弹出。
+
+## 7. 未实现项与风险清单
+
+### 7.1 功能缺口
+
+- 实时取景扫码（当前为已选图片元素解码）。
+- 商品库自动匹配；条码仅提供编码。
+- 完全离线 OCR（worker / wasm / 语言包未本地打包）。
+- 批量编辑收支；更多统计周期对比与报表导出。
+- 驿站地图展示、订单状态自动流转。
+
+### 7.2 风险
+
+| 风险 | 说明 | 缓解 |
+| --- | --- | --- |
+| 数据仅本机 | 卸载 / 清数据未备份将丢失记录 | 设置页与教程明确备份前置要求；JSON 可跨机恢复 |
+| OCR 网络依赖 | 离线或加载失败返回空结果 | 静默降级手动填写；保留原图与条码；不编造金额 |
+| debug 签名 | 非正式发布签名，覆盖安装可能受限 | 正式发布前配置 release keystore；更换签名前先卸载旧包 |
+| 通知后台送达 | 厂商后台策略可能拦截 | 真机授权并验证；应用内记录入口不依赖通知 |
+| 图表 WebView 兼容 | recharts 缩放 / 字号需真机复核 | 字号走 CSS 变量与 context；真机回归图表 |
+| 体积 | 主 chunk 含条码与 OCR 运行时，超过 500 kB 提示 | 非错误；后续可评估按需拆包或精简 OCR 运行时 |
+
+## 8. 后续建议
+
+1. **release 签名**：生成正式 keystore，配置 signing config；区分 debug / release 构建；发布前核对签名与版本号。
+2. **离线 OCR**：如需无网络识别，把 tesseract worker、core wasm 与中文 / 英文语言包纳入本地静态资源，评估打包体积与加载性能。
+3. **实时扫码**：接入摄像头连续取景解码（zxing 或原生扫码能力），替代当前图片元素解码。
+4. **真机测试**：按第 6.3 清单在 vivo / iQOO 等目标机型回归通知、分享、拍照、图表与字号。
+5. **数据增强**：评估批量编辑、报表导出、驿站地图；云同步如需引入，先完成隐私授权、数据加密与备份策略设计。
+6. **体积优化**：按需拆分条码 / OCR 模块，检查图表与运行时依赖，控制主 chunk 体积。
+
+## 9. 交付物与文档索引
+
+| 路径 | 内容 |
+| --- | --- |
+| `docs/CONTRACT.md` | 类型、状态、组件、路由、token 与边界冻结契约 |
+| `docs/BUILD-REPORT.md` | 类型检查、构建、Gradle、APK 校验、隐私扫描事实清单 |
+| `docs/USAGE-REPORT.md` | 已实现功能逐模块对照代码、适老化、边界与校验信息 |
+| `docs/PROCESS-REPORT.md` | 本流程报告 |
+| `日常台账-安卓安装与使用教程.md` | 小白 / 老人向安装与使用步骤、FAQ、校验值 |
+| `README.md` | 项目简介、功能清单、技术栈、构建命令、目录结构与边界 |
+| `release/日常台账-0.1.0-debug.apk` | 最终调试安装包 |

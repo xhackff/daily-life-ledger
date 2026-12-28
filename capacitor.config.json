@@ -1,0 +1,8 @@
+{
+  "appId": "com.daily.ledger",
+  "appName": "日常台账",
+  "webDir": "dist/static",
+  "android": {
+    "allowMixedContent": false
+  }
+}
