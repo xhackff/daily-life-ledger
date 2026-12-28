@@ -126,7 +126,7 @@ export function SettingsPage() {
           </div>
           <div className="flex justify-between">
             <dt className="text-[var(--muted-foreground)]">版本</dt>
-            <dd className="tabular-nums">0.2.1（versionCode 3）</dd>
+            <dd className="tabular-nums">0.2.2（versionCode 4）</dd>
           </div>
           <div className="flex justify-between">
             <dt className="text-[var(--muted-foreground)]">包名</dt>

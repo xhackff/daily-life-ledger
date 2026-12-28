@@ -3,7 +3,6 @@ import { AppLayout } from '@/components/layout/AppLayout';
 import { TodayPage } from '@/pages/today/TodayPage';
 import { LedgerPage } from '@/pages/ledger/LedgerPage';
 import { OrdersPage } from '@/pages/orders/OrdersPage';
-import { CapturePage } from '@/pages/capture/CapturePage';
 import { HealthPage } from '@/pages/health/HealthPage';
 import { StatsPage } from '@/pages/stats/StatsPage';
 import { SettingsPage } from '@/pages/settings/SettingsPage';
@@ -16,7 +15,7 @@ export default function App() {
           <Route path="/today" element={<TodayPage />} />
           <Route path="/ledger" element={<LedgerPage />} />
           <Route path="/orders" element={<OrdersPage />} />
-          <Route path="/capture" element={<CapturePage />} />
+          <Route path="/capture" element={<Navigate to="/ledger" replace />} />
           <Route path="/health" element={<HealthPage />} />
           <Route path="/stats" element={<StatsPage />} />
           <Route path="/settings" element={<SettingsPage />} />

@@ -1,12 +1,12 @@
-# 雨中客日常台账 · 构建 / 测试 / 打包流程报告（0.2.1）
+# 雨中客日常台账 · 构建 / 测试 / 打包流程报告（0.2.2）
 
 > 工程根目录：`/home/user/Doubao/chats/38456161185018370/daily-ledger-app`
-> 版本：0.2.1（versionCode 3）｜包名：`com.daily.ledger`｜应用标签：雨中客日常台账
-> 打包时间：2026-12-28 12:16（Asia/Shanghai，UTC+8；与 APK 文件 mtime 一致）
+> 版本：0.2.2（versionCode 4）｜包名：`com.daily.ledger`｜应用标签：雨中客日常台账
+> 打包时间：2026-12-28 13:49（Asia/Shanghai，UTC+8；与 APK 文件 mtime 一致）
 
 ## 1. 任务范围
 
-在 0.1.0 集成版基础上，完成 0.2.0 增量需求（防重复记账提醒、输入框手写 / 语音现状审计）的集成、类型检查、生产构建、安卓打包、APK 校验、交付归档与隐私扫描。共享层契约见 `docs/CONTRACT.md`。
+0.2.2 在 0.2.1 基础上完成：记账改为直接输入总额的极简表单；拍照 / 条码 / OCR / 称重换算从主流程界面移除（源码与数据字段保留，后续版本再评估）；加入克制 CSS 轻量动画并遵守 `prefers-reduced-motion`；视觉统一为暖米白 + 军绿 + 柔阴影；版本升至 0.2.2 / versionCode 4，重新执行类型检查、生产构建、Capacitor 同步、Gradle 打包、APK 校验与离线归档。历史 0.1.0 / 0.2.0 / 0.2.1 的实现记录见 `docs/PROCESS-REPORT.md`，共享层契约见 `docs/CONTRACT.md`。
 
 ## 2. 工具链环境
 
@@ -41,8 +41,8 @@ export PATH="$JAVA_HOME/bin:$PATH"
 | tailwindcss | 4.3.5 |
 | vite | 8.4.6 |
 | typescript | 5.9.3 |
-| @zxing/library | 0.21.3 |
-| tesseract.js | 5.1.1 |
+| @zxing/library | 0.21.3（依赖保留在 package-lock；0.2.2 起主流程不再 import，运行时代码不进入产物） |
+| tesseract.js | 5.1.1（同上，保留待后续评估，主包不加载） |
 | @capacitor/camera | 6.1.3 |
 | @capacitor/filesystem | 6.0.4 |
 | @capacitor/local-notifications | 6.1.3 |
@@ -59,28 +59,26 @@ export PATH="$JAVA_HOME/bin:$PATH"
 
 命令：`npm run build`（`vite build`），产物目录 `dist/static`。
 
-结果：**构建成功**，耗时约 8.61s；主 chunk 918,055 B。
+结果：**构建成功**，耗时约 5.71s；主 chunk 880,292 B。
 
 | 产物（字节） | 大小 |
 | --- | --- |
 | `index.html` | 663 B |
-| `assets/index-*.css` | 18,682 B |
+| `assets/index-*.css` | 19,134 B |
 | `assets/web-*.js`（4 个） | 365 B / 676 B / 3,335 B / 8,321 B |
-| `assets/src-*.js` | 18,946 B |
-| `assets/esm-*.js` | 408,422 B |
-| `assets/index-*.js`（主 chunk） | 918,055 B |
+| `assets/index-*.js`（主 chunk） | 880,292 B |
 
-**构建警告**：主 chunk 超过 500 kB（Vite 体积提示，非错误）；原因包含 zxing 条码解码库与 tesseract.js OCR 运行时。未做额外拆包调整，不影响构建与安装。
+**构建警告**：主 chunk 超过 500 kB（Vite 体积提示，非错误）；主要来自 React、路由与 recharts 图表运行时。0.2.2 起 capture 子树不再被主流程 import，经 `grep` 产物确认主 bundle 不含 zxing / tesseract 运行时代码，未再为识别库拆包。
 
-### 5.1 条码 / OCR 集成方式与降级策略
+### 5.1 条码 / OCR 旧实现留存说明（0.2.2 界面已移除，不参与当前运行）
 
-| 能力 | 库 | 集成方式 | 运行状态 |
+| 能力 | 库 | 旧集成方式（留存源码） | 0.2.2 运行状态 |
 | --- | --- | --- | --- |
-| 条码 / 二维码解码 | @zxing/library 0.21.3 | 拍照页动态 `import('@zxing/library')`，`BrowserMultiFormatReader.decodeFromImageElement` 解码图片元素；失败返回 `null`，不抛未捕获异常 | **本地打包进 APK，离线可运行**；解码只返回编码字符串，不推断商品名或价格 |
-| 端侧文字识别（小票 / 标签 OCR） | tesseract.js 5.1.1 | 动态 `import('tesseract.js')`，`createWorker('chi_sim+eng')` 识别；任何异常 catch 后返回空字符串，页面按四态提示引导人工填写 | **worker 脚本与语言包默认从 jsDelivr CDN 加载**，未把 wasm / traineddata 打包进 APK；需要网络；离线或加载失败时给出状态提示后降级为空识别结果，不阻塞保存 |
+| 条码 / 二维码解码 | @zxing/library 0.21.3 | 拍照页动态 `import('@zxing/library')`，`BrowserMultiFormatReader.decodeFromImageElement` 解码图片元素；失败返回 `null`，不抛未捕获异常 | 页面与封装保留在 `src/pages/capture/`，但 App 不再静态 import；库代码不进入当前 APK 产物。解码只返回编码字符串，不推断商品名或价格 |
+| 端侧文字识别（小票 / 标签 OCR） | tesseract.js 5.1.1 | 动态 `import('tesseract.js')`，`createWorker('chi_sim+eng')` 识别；异常 catch 后返回空字符串 | 同上，当前主包不加载 worker / 语言包；后续如重新启用，需另行评估网络依赖、离线模型与包体体积 |
 
-- 所有 OCR / 条码结果均可人工修改；金额以用户最终确认为准，代码不编造商品名、价格或重量。
-- OCR 识别率受小票版式、光线、褶皱影响；本版本未在真机完成识别准确率验证。
+- 当前版本金额一律由用户手动输入；代码不编造商品名、价格、重量、商家或日期。
+- 旧识别准确率未在真机验证；相关能力列为后续评估项，不在 0.2.2 交付范围内。
 
 ### 5.2 0.2.0 增量：疑似重复记账提醒（纯前端本地检测）
 
@@ -109,22 +107,22 @@ export PATH="$JAVA_HOME/bin:$PATH"
 /home/user/tools/gradle-8.9/bin/gradle :app:assembleDebug --no-daemon
 ```
 
-结果：**BUILD SUCCESSFUL**，耗时 **1 分 29 秒**。仅有 Gradle 依赖版本弃用提示，无编译错误。
+结果：**BUILD SUCCESSFUL**，耗时 **1 分 25 秒**。仅有 Gradle 依赖版本弃用提示，无编译错误。
 
 ## 7. APK 校验结果
 
 | 项 | 值 |
 | --- | --- |
 | 构建产物路径 | `android/app/build/outputs/apk/debug/app-debug.apk` |
-| 交付归档路径 | `release/雨中客日常台账-0.2.1.apk` |
-| 文件大小 | 6,732,698 字节（约 6.42 MB） |
+| 交付归档路径 | `release/雨中客日常台账-0.2.2.apk` |
+| 文件大小 | 6,541,810 字节（约 6.24 MB） |
 | 包名 | `com.daily.ledger` |
-| versionCode / versionName | `3` / `0.2.1` |
+| versionCode / versionName | `4` / `0.2.2` |
 | 应用标签 | 雨中客日常台账 |
 | 签名方案 | v1（JAR）true；v2（APK Signature Scheme v2）true；v3 / v3.1 / v4 false（debug 包常规状态） |
 | 签名证书 SHA-256 | `b7c57c0f92359fad680fc10f05f34d1b963fba65bab29691e961f2c43bd21853` |
 | 证书公钥 SHA-256 | `4f009e4c1364dfe0edd6777d9f0a69346b6866872315f4a879c73a299e59e2fb` |
-| APK 文件 SHA-256 | `c7e05e18e1faeb20dbfb3409f18e3ee6f426ab335a9975c7253fa596362d4878` |
+| APK 文件 SHA-256 | `b22a3fd401ec5326d79fafc584d7195e96327d353f5ff33ae547b6adec98b10f` |
 
 校验命令：
 
@@ -149,8 +147,8 @@ sha256sum app-debug.apk
 1. **Debug 签名**：当前为开发 debug 签名；正式发布需配置 release keystore。更换签名后覆盖安装需先卸载旧包或保证签名一致。
 2. **系统通知 / 后台调度**：本地通知权限、定时提醒、后台弹出能力需在 vivo / iQOO 真机验证；未授权或离线环境为空操作。
 3. **系统分享与外部跳转**：不保证能直接打开豆包对话页或带图跳转搜索；系统分享面板为兜底方案，品牌差异需真机复核。
-4. **OCR 网络依赖**：tesseract worker 与中文 / 英文语言包默认走 CDN；离线时识别给出状态提示后降级为空结果。如需完全离线 OCR，后续需把 worker、core wasm 与 traineddata 纳入本地静态资源并重新验证打包体积。Google ML Kit 文字识别（`@capacitor-mlkit/text-recognition`）本轮因 Capacitor 6 兼容性、中文离线模型、包体体积与真机风险未验证而未接入，列为后续评估项。
-5. **条码解码**：本地运行，但其在摄像头取景 / 图片元素上的识别成功率需真机验证；当前实现为图片元素解码，未接入实时取景扫码界面。
+4. **识别能力已从界面移除（后续评估）**：0.2.2 不再提供条码 / OCR / 称重换算入口；旧 zxing、tesseract 代码与依赖保留在源码中，当前主包不加载。如需重新启用，需另行评估网络中文语言包、离线模型、摄像头取景识别成功率、包体体积与真机表现。Google ML Kit 文字识别（`@capacitor-mlkit/text-recognition`）此前因 Capacitor 6 兼容性、中文离线模型、包体体积与真机风险未验证而未接入，列为后续评估项。
+5. **历史识别字段只读留存**：旧记录中的图片、条码、称重信息在账本中只读展示；新记录这些字段留空。字段未删除、未清库、未做迁移，旧数据兼容性经代码逻辑走查确认，未在真机做旧版本升级覆盖安装验证。
 6. **重复检测局限**：仅完全相同图片字节 + 条码 + 30 分钟内相似指纹；pHash 相似图识别、订单号指纹未实现；弹窗只提醒不拦截，分次支付 / 代购可手动选择仍要保存。
 7. **图表渲染**：recharts 折线 / 饼图 / 柱状图在 WebView 内的缩放与字号跟随需真机复核；字号通过 `useChartFs` 读取 `--chart-fs` 并监听 `data-font-scale` 变化。
 8. **健康数据边界**：血压、用药、喝水记录仅为个人备忘，不构成医疗诊断。
@@ -160,18 +158,19 @@ sha256sum app-debug.apk
 
 | 项 | 事实 |
 | --- | --- |
-| 打包时间 | 2026-12-28 12:55（UTC+8，与 APK 文件 mtime 一致） |
-| 应用版本 | 0.2.1（versionCode 3） |
+| 打包时间 | 2026-12-28 13:49（UTC+8，与 APK 文件 mtime 一致） |
+| 应用版本 | 0.2.2（versionCode 4） |
 | 包名 | com.daily.ledger |
 | 类型检查 | `npm run typecheck` → 0 错误 |
-| 生产构建 | `npm run build` → 成功，8.61s；主 chunk 918,055 B |
+| 生产构建 | `npm run build` → 成功，5.71s；主 chunk 880,292 B |
 | 安卓同步 | `npx cap copy android` → 成功 |
-| Gradle 打包 | `gradle :app:assembleDebug --no-daemon` → BUILD SUCCESSFUL，1m29s |
-| APK 大小 | 6,732,698 字节 |
-| APK SHA-256 | `c7e05e18e1faeb20dbfb3409f18e3ee6f426ab335a9975c7253fa596362d4878` |
+| Gradle 打包 | `gradle :app:assembleDebug --no-daemon` → BUILD SUCCESSFUL，1m25s |
+| APK 大小 | 6,541,810 字节 |
+| APK SHA-256 | `b22a3fd401ec5326d79fafc584d7195e96327d353f5ff33ae547b6adec98b10f` |
+| 离线归档 ZIP | `release/雨中客日常台账-0.2.2-离线归档.zip`（归档大小与 SHA-256 见最终交付汇总） |
 | 证书 SHA-256 | `b7c57c0f92359fad680fc10f05f34d1b963fba65bab29691e961f2c43bd21853` |
-| 条码库 | @zxing/library 0.21.3，本地打包可用 |
-| OCR 库 | tesseract.js 5.1.1，CDN 加载，失败给出状态提示后降级手动填写 |
+| 条码库 | @zxing/library 0.21.3，依赖留存；0.2.2 主包不加载、界面不展示 |
+| OCR 库 | tesseract.js 5.1.1，依赖留存；0.2.2 主包不加载、界面不展示 |
 | Git | 未提交、未推送 |
 
 ## 11. 复现步骤

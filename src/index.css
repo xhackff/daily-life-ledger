@@ -1,21 +1,22 @@
 @import "tailwindcss";
 
 /* ─────────────────────────────────────────────────────────────
-   雨中客日常台账 · 军绿设计系统（Tailwind 4 CSS 变量）
+   雨中客日常台账 · 军绿 + 暖米白设计系统（Tailwind 4 CSS 变量）
    适老化三档字号：data-font-scale 挂在根 <html>（由 AppContext 写入）
      standard / large（默认） / xlarge
    根字号 html font-size 切换 → 所有 rem 尺寸联动；
    同时提供控件尺寸/间距/字号 CSS 变量供组件与 recharts 读取。
+   动画只作用于 transform / opacity，遵守 prefers-reduced-motion。
    ───────────────────────────────────────────────────────────── */
 
 :root {
-  /* 品牌色板（需求文档第 11 节） */
+  /* 品牌色板 */
   --olive-900: #3f4a36;
   --olive-700: #46533a;
   --olive-500: #6b7a52;
   --khaki: #c8b98a;
   --bg-cream: #f6f3ea;
-  --card-white: #ffffff;
+  --card-warm: #fdfbf6;
   --card-beige: #efeadf;
   --income: #4f6b3a;
   --expense: #a8543f;
@@ -24,7 +25,7 @@
   /* 语义变量 */
   --background: var(--bg-cream);
   --foreground: #2c3027;
-  --card: var(--card-white);
+  --card: var(--card-warm);
   --card-border: #e2dccd;
   --muted: var(--card-beige);
   --muted-foreground: #5f6355;
@@ -35,6 +36,9 @@
   --border: var(--card-border);
   --input: var(--card-border);
   --ring: var(--olive-700);
+
+  /* 卡片柔和阴影（仅阴影，不参与布局） */
+  --card-shadow: 0 1px 2px rgba(63, 74, 54, 0.07), 0 4px 12px rgba(63, 74, 54, 0.06);
 
   --font-sans:
     -apple-system, BlinkMacSystemFont, "Helvetica Neue", "PingFang SC",
@@ -133,23 +137,78 @@ body {
   min-height: var(--control-min-h-lg);
 }
 
-/* 按钮基础过渡 */
+/* ── 轻量动画：页面进入 + 卡片 stagger（transform / opacity） ── */
+
+@keyframes lf-page-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes lf-card-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* 页面根容器淡入上滑（约 200ms，位移 8px） */
+main > div {
+  animation: lf-page-in 200ms ease-out both;
+}
+
+/* 卡片依次出现；每项延迟 ≤40ms，总时长约 250ms 内 */
+.card {
+  animation: lf-card-in 180ms ease-out both;
+}
+main > div > .card:nth-child(2) {
+  animation-delay: 30ms;
+}
+main > div > .card:nth-child(n + 3) {
+  animation-delay: 40ms;
+}
+
+/* 按钮按压反馈（约 150ms）；触控高度不变 */
 button:not(:disabled) {
   transition:
-    transform 160ms ease,
-    background-color 160ms ease,
-    border-color 160ms ease,
-    color 160ms ease;
+    transform 150ms ease,
+    background-color 150ms ease,
+    border-color 150ms ease,
+    color 150ms ease;
 }
 button:not(:disabled):active {
   transform: scale(0.97);
 }
 
+/* 底部导航选中态颜色过渡（180ms）；导航条位置不跳动 */
+.lf-nav-link {
+  transition:
+    color 180ms ease,
+    background-color 180ms ease;
+}
+
+/* 尊重系统“移除动画 / 省电模式”：降级为即时切换，不保留位移 */
 @media (prefers-reduced-motion: reduce) {
+  main > div,
+  .card {
+    animation: none;
+  }
   button:not(:disabled) {
     transition: none;
   }
   button:not(:disabled):active {
     transform: none;
+  }
+  .lf-nav-link {
+    transition: none;
   }
 }

@@ -1,6 +1,6 @@
 # 雨中客日常台账 · 前端 / 安卓地基冻结契约（CONTRACT）
 
-> 版本：0.2.1（versionCode 3）
+> 版本：0.2.2（versionCode 4）
 > 适用范围：后续并行功能开发 Agent 必须遵守本契约；契约冻结后，并行阶段不得擅自修改共享类型、Context 方法签名、路由路径与设计 token。确需变更时，先在变更说明中列出并同步本文件。
 > 工程根目录：`/home/user/Doubao/chats/38456161185018370/daily-ledger-app`
 
@@ -59,12 +59,12 @@ src/
 ├── components/
 │   ├── Placeholder.tsx
 │   ├── layout/AppLayout.tsx    # 头部 + Outlet + 设置入口
-│   ├── layout/BottomNav.tsx     # 6 个底部标签
+│   ├── layout/BottomNav.tsx     # 5 个底部标签（0.2.2 移除拍照 Tab）
 │   └── ui/                     # 大控件组件（见第 7 节）
 └── pages/
     ├── today/TodayPage.tsx      # 归属 A
     ├── ledger/LedgerPage.tsx    # 归属 A
-    ├── capture/CapturePage.tsx  # 归属 A
+    ├── capture/CapturePage.tsx  # 留存源码；0.2.2 未挂载，/capture 重定向到 /ledger
     ├── orders/OrdersPage.tsx    # 归属 B
     ├── health/HealthPage.tsx    # 归属 C
     ├── stats/StatsPage.tsx       # 归属 C
@@ -78,7 +78,7 @@ src/
 | `/today` | TodayPage | 今日 | A |
 | `/ledger` | LedgerPage | 账本 | A |
 | `/orders` | OrdersPage | 订单 | B |
-| `/capture` | CapturePage | 拍照 | A |
+| `/capture` | 重定向到 `/ledger`（CapturePage 留存但不挂载） | 无（0.2.2 移除拍照 Tab） | A |
 | `/health` | HealthPage | 健康 | C |
 | `/stats` | StatsPage | 统计 | C |
 | `/settings` | SettingsPage | 不在底部导航；由今日 / 统计页头部齿轮进入 | 共享 |
@@ -111,8 +111,8 @@ src/
 `id` `type` `category` `subCategory` `amount(number)` `occurredAt(ISO)` `merchant` `paymentMethod` `note` `receiptImage(JPEG dataURL|null)` `evidenceKind('receipt'|'weigh_label'|'screenshot'|'other')` `barcode(string)` `items(ReceiptItem[])` `weight(number|null)` `weightUnit('kg'|'g')` `unitPrice(number|null)` `priceUnit('kg'|'g')` `quantity(number|null)` `ocrText(string)` `linkedWorkId(Id|null)` `createdAt` `updatedAt`
 
 - `ReceiptItem = { name:string; qty:number|null; unitPrice:number|null; subtotal:number|null }`。
-- 称重标签：`weight`+`weightUnit` 与 `unitPrice`+`priceUnit` 自动算总价（kg 直接乘；g 先除以 1000），公式展示给用户，用户可直接改 `amount`；`quantity` 为件数时不参与重量计价。
-- 条码/二维码只稳定提供编码；二维码不一定含价格。识别不到价格时保留 `barcode`、`receiptImage`、`ocrText`，由用户手填，**禁止编造金额**。
+- 称重 / 条码 / OCR 相关字段为旧版本留存字段（0.2.2 界面不再录入）：`weight`+`weightUnit`、`unitPrice`+`priceUnit`、`quantity`、`barcode`、`ocrText`、`receiptImage`、`items` 仅用于历史记录只读展示；旧称重自动计价逻辑保留在 `src/pages/capture/` 留存源码中。
+- 金额 `amount` 以用户手动确认为准；**禁止编造金额、商家、商品、重量或日期**。
 
 #### `Order`（订单 / 取件码）
 `id` `platform` `title` `spec` `quantity(number)` `amount(number)` `orderNo` `expressNo` `expressCompany` `pickupCode` `station` `status` `orderedAt(ISO|null)` `shippedAt(ISO|null)` `arrivedAt(ISO|null)` `deadlineAt(ISO|null)` `note` `screenshot(JPEG dataURL|null)` `countedAsExpense(boolean)` `linkedTxId(Id|null)` `createdAt` `updatedAt`
@@ -186,14 +186,15 @@ interface AppContextValue {
 
 > 限制：系统通知、系统分享、文件选择等行为**仅在安卓真机真实生效**；本工程尚未在 vivo / iQOO 真机验证。Web 环境所有原生调用必须安全降级，不得抛未捕获异常导致白屏。
 
-### 5.1 通用凭证与端侧识别（每笔收支都可用，不只超市）
+### 5.1 凭证与识别字段（0.2.2 界面已移除；类型与历史字段冻结留存）
 
-- 依赖（已安装）：`@zxing/library@^0.21.3`（条码 / 二维码解码，纯 JS）、`tesseract.js@^5.1.1`（端侧数字 / 文本 OCR 辅助，语言数据按需加载，失败必须静默降级为手动）。
-- 统一默认录入顺序（空状态与表单都要引导）：**先拍照 / 相册 / 扫码 → 识别并自动带入字段 → 同页人工确认或补全**；不得要求用户先纯手填再补图。识别失败或字段不全时，在同一表单保留原图、条码、已识别文本，引导手动补全，不硬猜、不清空。
-- 凭证能力（拍照 / 相册 / 预览 / 重拍 / 删除 / 扫码）对所有支出与收入记录通用；小票、称重标签、订单或短信截图都存 `receiptImage`，用 `evidenceKind` 区分。
-- 称重标签必填 / 突出字段：重量（kg/g）、单价（元/kg 或 元/g）、数量、总价；填重量与单价后自动算总价并展示公式（如 `0.85kg × 12.80元/kg = 10.88元`），用户可直接改总价或计算结果。
-- 识别结果一律可编辑、可删除；`amount` 以用户最终确认为准，OCR 文本只作辅助留痕。
-- 图片裁剪 / 增强：提供基础裁剪与对比度 / 亮度增强（canvas），增强仅用于识别，保存原图或压缩图均可，需在 UI 说明。
+> 0.2.2 记账表单为手动总额录入，不再展示拍照相册、扫码、OCR 原文、重量 / 单价 / 数量与自动合计。下列依赖与字段定义保留在类型契约与源码中，供后续版本评估；当前主流程不加载识别运行时。
+
+- 依赖（留存于 package-lock）：`@zxing/library@^0.21.3`（条码 / 二维码解码，纯 JS）、`tesseract.js@^5.1.1`（端侧数字 / 文本 OCR 辅助）。当前版本主包不 import 这两个库。
+- 当前录入顺序：**收支类型 → 金额（必填，大于 0）→ 分类 → 日期时间 → 商家（可选）→ 备注（可选）→ 保存**；金额有效即可保存，不以拍照、识别或重量单价为前提。
+- 历史记录中的 `receiptImage`、`evidenceKind`、`barcode`、`items`、`weight`、`weightUnit`、`unitPrice`、`priceUnit`、`quantity`、`ocrText` 等字段只读保留展示；新记录这些字段留空，字段不删除、不清库、不做迁移。
+- 旧称重标签逻辑（留存源码）：重量 + 单价自动算总价并展示公式，用户可直接改总价；旧条码 / OCR 结果只作留痕，`amount` 一律以用户最终确认为准，代码不编造金额、商家、商品、重量或日期。
+- 订单记录的截图拍照能力属于订单业务，保留未删。
 
 ## 6. 格式化工具（`src/lib/format.ts`）
 

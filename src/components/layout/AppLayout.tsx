@@ -9,7 +9,6 @@ const PAGE_TITLES: Record<string, string> = {
   '/today': '今日',
   '/ledger': '账本',
   '/orders': '订单',
-  '/capture': '拍照',
   '/health': '健康',
   '/stats': '统计',
   '/settings': '设置',

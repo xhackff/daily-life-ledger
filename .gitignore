@@ -80,3 +80,6 @@ pnpm-lock.yaml
 
 # Agent files
 .agent/
+
+# 打包暂存/源码快照
+scratch/
