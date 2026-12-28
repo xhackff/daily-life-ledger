@@ -22,6 +22,8 @@ import {
   recognizeText,
   weighFormulaText,
 } from '@/pages/capture/lib/recognition';
+import { findDuplicateCandidates, type DuplicateCandidate } from '@/lib/duplicate';
+import { DuplicateConfirmDialog } from './DuplicateConfirmDialog';
 import type {
   EvidenceKind,
   ExpenseCategory,
@@ -90,6 +92,10 @@ export function TxFormSheet({ open, editing, prefillType, onClose }: TxFormSheet
   const [unitPrice, setUnitPrice] = useState<number | null>(null);
   const [priceUnit, setPriceUnit] = useState<PriceUnit>('kg');
   const [quantity, setQuantity] = useState<number | null>(null);
+
+  // 疑似重复记账：候选弹窗与待确认草稿
+  const [candidates, setCandidates] = useState<DuplicateCandidate[]>([]);
+  const [pendingDraft, setPendingDraft] = useState<Transaction | null>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -215,7 +221,15 @@ export function TxFormSheet({ open, editing, prefillType, onClose }: TxFormSheet
   const removeItem = (index: number) =>
     setItems((prev) => (prev.length <= 1 ? prev : prev.filter((_, i) => i !== index)));
 
-  const handleSave = () => {
+  const persist = (item: Transaction) => {
+    upsert('transactions', item);
+    toast.success(editing ? '收支记录已更新' : '收支记录已保存');
+    setCandidates([]);
+    setPendingDraft(null);
+    onClose();
+  };
+
+  const handleSave = async () => {
     const amount = parseMoney(amountText);
     if (!Number.isFinite(amount) || amount < 0) {
       toast.error('请填写有效的金额');
@@ -259,9 +273,48 @@ export function TxFormSheet({ open, editing, prefillType, onClose }: TxFormSheet
       createdAt: editing?.createdAt ?? stamps.createdAt,
       updatedAt: stamps.updatedAt,
     };
-    upsert('transactions', item);
-    toast.success(editing ? '收支记录已更新' : '收支记录已保存');
+
+    // 疑似重复检测；检测异常静默降级为直接保存，不阻塞记账
+    try {
+      const found = await findDuplicateCandidates(
+        {
+          id: editing?.id ?? null,
+          type: item.type,
+          category: item.category,
+          merchant: item.merchant,
+          amount: item.amount,
+          occurredAt: item.occurredAt,
+          barcode: item.barcode,
+          receiptImage: item.receiptImage,
+          createdAt: item.createdAt,
+        },
+        state.transactions,
+      );
+      if (found.length > 0) {
+        setPendingDraft(item);
+        setCandidates(found);
+        return;
+      }
+    } catch {
+      // 降级：继续直接保存
+    }
+    persist(item);
+  };
+
+  const handleViewExisting = () => {
+    setCandidates([]);
+    setPendingDraft(null);
     onClose();
+    window.location.hash = '#/ledger';
+  };
+
+  const handleKeepEditing = () => {
+    setCandidates([]);
+    setPendingDraft(null);
+  };
+
+  const handleSaveAnyway = () => {
+    if (pendingDraft) persist(pendingDraft);
   };
 
   return (
@@ -607,6 +660,14 @@ export function TxFormSheet({ open, editing, prefillType, onClose }: TxFormSheet
           </AppButton>
         </div>
       </Modal>
+
+      <DuplicateConfirmDialog
+        open={candidates.length > 0}
+        candidates={candidates}
+        onViewExisting={handleViewExisting}
+        onKeepEditing={handleKeepEditing}
+        onSaveAnyway={handleSaveAnyway}
+      />
     </>
   );
 }

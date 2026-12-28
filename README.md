@@ -1,9 +1,9 @@
-# 日常台账（daily-ledger-app）
+# 雨中客日常台账（daily-ledger-app）
 
 面向个人本地使用的安卓记录应用：日结打卡、日常收支与小票凭证、网购订单与取件码、血压 / 用药 / 喝水备忘、统计图表与 JSON 备份。数据默认只保存在本机，第一版不做账号与云端同步。
 
-- 应用标签：日常台账
-- 版本：0.1.0（versionCode 1）
+- 应用标签：雨中客日常台账
+- 版本：0.2.0（versionCode 2）
 - 包名：`com.daily.ledger`
 - 技术栈：React 19 · Vite 8 · TypeScript 5.9 · Tailwind CSS 4 · Capacitor 6.2.4 · recharts 2.15.4
 
@@ -21,6 +21,7 @@
 - 按收支方向、分类、日期范围、关键词筛选；筛选结果汇总收入 / 支出 / 结余。
 - 收支明细与凭证照片预览；凭证类型：纸质小票、称重标签、截图、其他。
 - 记录编辑、删除（二次确认）；表单支持关联日结打卡。
+- **疑似重复提醒（0.2.0）**：保存前本地检测完全相同图片、相同条码、30 分钟内同商家同金额同分类等候选；弹窗提供查看已有记录、返回修改、仍要保存；金额相同不单独触发。
 
 ### 订单（`/orders`）
 
@@ -59,6 +60,7 @@
 - 根字号 rem + CSS 变量联动；按钮、输入框、卡片、底部导航、弹窗、状态提示、图表标签随档位放大；主要触控目标高度 ≥48px。
 - 金额、取件码、血压 / 心率、喝水量为大号粗体 `tabular-nums`；状态同时配文字与图标，不只靠颜色。
 - 图表字号读取 `--chart-fs`，并监听 `data-font-scale` 变化刷新。
+- 商家、商品、药品、备注等文本字段为大输入框 / 多行备注框；应用内未实现独立麦克风语音转文字，可使用系统键盘手写、语音输入与粘贴。
 
 ## 本地构建
 
@@ -94,7 +96,7 @@ daily-ledger-app/
 │   ├── main.tsx               # Provider 与入口
 │   ├── index.css              # 主题色与字号 / 尺寸 token
 │   ├── types/index.ts          # 实体类型与枚举
-│   ├── lib/                   # db、format、ids、services、utils
+│   ├── lib/                   # db、format、duplicate、ids、services、utils
 │   ├── store/AppContext.tsx   # 全局状态与持久化
 │   ├── components/             # 布局与通用 UI 组件
 │   └── pages/
@@ -105,7 +107,7 @@ daily-ledger-app/
 │   ├── BUILD-REPORT.md        # 构建 / 打包 / 校验事实
 │   ├── USAGE-REPORT.md        # 功能对照代码与边界
 │   └── PROCESS-REPORT.md      # 项目流程报告
-├── release/                   # 交付 APK 与交付包（不进入版本库）
+├── release/                   # 交付 APK 与离线归档 ZIP（不进入版本库）
 ├── index.html
 ├── vite.config.ts
 ├── tsconfig*.json
@@ -119,9 +121,10 @@ daily-ledger-app/
 | `docs/CONTRACT.md` | 类型、状态、组件、路由、token、适老清单与边界冻结契约 |
 | `docs/BUILD-REPORT.md` | 类型检查、构建产物、Gradle 结果、APK 签名与哈希、隐私扫描 |
 | `docs/USAGE-REPORT.md` | 逐模块对照代码的已实现功能、未实现项与真机待验证清单 |
-| `docs/PROCESS-REPORT.md` | 需求 → 选型 → 骨架 → 并行开发 → 集成打包 → 验证的完整流程 |
-| `日常台账-安卓安装与使用教程.md` | 小白 / 老人向安装步骤、使用说明、FAQ 与校验值 |
-| `release/日常台账-0.1.0-debug.apk` | 调试安装包 |
+| `docs/PROCESS-REPORT.md` | 需求 → 选型 → 骨架 → 并行开发 → 0.2.0 增量 → 集成打包 → 验证流程 |
+| `雨中客日常台账-安卓安装与使用教程.md` | 小白 / 老人向安装步骤、使用说明、FAQ 与校验值 |
+| `release/雨中客日常台账-0.2.0.apk` | 调试安装包 |
+| `release/雨中客日常台账-0.2.0-离线归档.zip` | 离线保存的完整源码快照、APK 与文档 |
 
 ## 数据与隐私边界
 
@@ -132,14 +135,17 @@ daily-ledger-app/
 - 工程内无硬编码密钥、Token、密码或私钥；无预置个人真实业务数据。
 - 卸载应用、清除应用数据或换手机前，先在设置页导出 JSON 备份。
 
+## 交付说明
+
+- 本版本通过**离线归档 ZIP** 交付；GitHub 暂未提供 Release 资产。源码可按上文命令使用 `package-lock.json` 经 `npm install && npm run build` 自行复现。
+- 当前为 debug 签名，仅供预览；正式发布需另行配置 release keystore。
+
 ## 版本与校验值
 
 | 项目 | 值 |
 | --- | --- |
-| APK 文件名 | `日常台账-0.1.0-debug.apk` |
-| 文件大小 | 6,722,583 字节（约 6.41 MB） |
-| APK 文件 SHA-256 | `88bfc3a7bddc6e9b34862039c88c246742d4d7755d72898ed245da3db1b012d7` |
+| APK 文件名 | `雨中客日常台账-0.2.0.apk` |
+| 文件大小 | 6,686,236 字节（约 6.38 MB） |
+| APK 文件 SHA-256 | `5785d5854a978f53ee89a2431132b16033d56126634a55c949077c70ebc0b27b` |
 | 签名证书 SHA-256 | `b7c57c0f92359fad680fc10f05f34d1b963fba65bab29691e961f2c43bd21853` |
 | 签名方案 | v1、v2 通过；v3 / v3.1 / v4 关闭（debug 包常规状态） |
-
-> 当前为 debug 签名，仅供预览；正式发布需另行配置 release keystore。

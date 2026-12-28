@@ -97,7 +97,7 @@ export async function sharePayload(payload: SharePayload): Promise<boolean> {
 export async function exportBackup(state: AppState): Promise<{ fileName: string; sizeBytes: number }> {
   const json = exportJSON(state);
   const sizeBytes = new Blob([json]).size;
-  const fileName = `日常台账备份-${new Date().toISOString().slice(0, 10)}.json`;
+  const fileName = `雨中客日常台账备份-${new Date().toISOString().slice(0, 10)}.json`;
 
   if (isNative) {
     await Filesystem.writeFile({
@@ -106,7 +106,7 @@ export async function exportBackup(state: AppState): Promise<{ fileName: string;
       data: json,
       encoding: Encoding.UTF8,
     });
-    await Share.share({ title: '导出日常台账备份', text: json.slice(0, 200), url: undefined });
+    await Share.share({ title: '导出雨中客日常台账备份', text: json.slice(0, 200), url: undefined });
   } else {
     const blob = new Blob([json], { type: 'application/json' });
     const url = URL.createObjectURL(blob);

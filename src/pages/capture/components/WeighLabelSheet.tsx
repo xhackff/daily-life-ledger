@@ -16,6 +16,8 @@ import {
   weighFormulaText,
 } from '@/pages/capture/lib/recognition';
 import type { PriceUnit, Transaction, WeightUnit } from '@/types';
+import { findDuplicateCandidates, type DuplicateCandidate } from '@/lib/duplicate';
+import { DuplicateConfirmDialog } from '@/pages/ledger/components/DuplicateConfirmDialog';
 
 interface WeighLabelSheetProps {
   open: boolean;
@@ -28,8 +30,11 @@ function numOrNull(text: string): number | null {
 }
 
 export function WeighLabelSheet({ open, onClose }: WeighLabelSheetProps) {
-  const { upsert } = useApp();
+  const { state, upsert } = useApp();
   const fileRef = useRef<HTMLInputElement>(null);
+
+  const [candidates, setCandidates] = useState<DuplicateCandidate[]>([]);
+  const [pendingDraft, setPendingDraft] = useState<Transaction | null>(null);
 
   const [receiptImage, setReceiptImage] = useState<string | null>(null);
   const [previewImage, setPreviewImage] = useState<string | null>(null);
@@ -113,7 +118,15 @@ export function WeighLabelSheet({ open, onClose }: WeighLabelSheetProps) {
     }
   };
 
-  const handleSave = () => {
+  const persist = (tx: Transaction) => {
+    upsert('transactions', tx);
+    toast.success('称重标签已入账，可在账本中查看或修改');
+    setCandidates([]);
+    setPendingDraft(null);
+    onClose();
+  };
+
+  const handleSave = async () => {
     if (confirmedTotal === null || confirmedTotal <= 0) {
       toast.error('请填写重量、单价或总价');
       return;
@@ -142,9 +155,46 @@ export function WeighLabelSheet({ open, onClose }: WeighLabelSheetProps) {
       createdAt: stamps.createdAt,
       updatedAt: stamps.updatedAt,
     };
-    upsert('transactions', tx);
-    toast.success('称重标签已入账，可在账本中查看或修改');
+
+    try {
+      const found = await findDuplicateCandidates(
+        {
+          type: tx.type,
+          category: tx.category,
+          merchant: tx.merchant,
+          amount: tx.amount,
+          occurredAt: tx.occurredAt,
+          barcode: tx.barcode,
+          receiptImage: tx.receiptImage,
+          createdAt: tx.createdAt,
+        },
+        state.transactions,
+      );
+      if (found.length > 0) {
+        setPendingDraft(tx);
+        setCandidates(found);
+        return;
+      }
+    } catch {
+      // 检测异常：降级直接保存
+    }
+    persist(tx);
+  };
+
+  const handleViewExisting = () => {
+    setCandidates([]);
+    setPendingDraft(null);
     onClose();
+    window.location.hash = '#/ledger';
+  };
+
+  const handleKeepEditing = () => {
+    setCandidates([]);
+    setPendingDraft(null);
+  };
+
+  const handleSaveAnyway = () => {
+    if (pendingDraft) persist(pendingDraft);
   };
 
   return (
@@ -324,6 +374,14 @@ export function WeighLabelSheet({ open, onClose }: WeighLabelSheetProps) {
           </AppButton>
         </div>
       </Modal>
+
+      <DuplicateConfirmDialog
+        open={candidates.length > 0}
+        candidates={candidates}
+        onViewExisting={handleViewExisting}
+        onKeepEditing={handleKeepEditing}
+        onSaveAnyway={handleSaveAnyway}
+      />
     </Sheet>
   );
 }

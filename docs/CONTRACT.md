@@ -1,6 +1,6 @@
-# 日常台账 · 前端 / 安卓地基冻结契约（CONTRACT）
+# 雨中客日常台账 · 前端 / 安卓地基冻结契约（CONTRACT）
 
-> 版本：0.1.0（versionCode 1）
+> 版本：0.2.0（versionCode 2）
 > 适用范围：后续并行功能开发 Agent 必须遵守本契约；契约冻结后，并行阶段不得擅自修改共享类型、Context 方法签名、路由路径与设计 token。确需变更时，先在变更说明中列出并同步本文件。
 > 工程根目录：`/home/user/Doubao/chats/38456161185018370/daily-ledger-app`
 

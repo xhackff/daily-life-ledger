@@ -16,7 +16,7 @@ const PAGE_TITLES: Record<string, string> = {
 export function AppLayout() {
   const location = useLocation();
   const navigate = useNavigate();
-  const title = PAGE_TITLES[location.pathname] ?? '日常台账';
+  const title = PAGE_TITLES[location.pathname] ?? '雨中客日常台账';
   const showNav = location.pathname !== '/settings';
 
   return (

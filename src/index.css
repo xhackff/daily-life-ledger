@@ -1,7 +1,7 @@
 @import "tailwindcss";
 
 /* ─────────────────────────────────────────────────────────────
-   日常台账 · 军绿设计系统（Tailwind 4 CSS 变量）
+   雨中客日常台账 · 军绿设计系统（Tailwind 4 CSS 变量）
    适老化三档字号：data-font-scale 挂在根 <html>（由 AppContext 写入）
      standard / large（默认） / xlarge
    根字号 html font-size 切换 → 所有 rem 尺寸联动；

@@ -13,6 +13,8 @@ import {
   recognizeText,
 } from '@/pages/capture/lib/recognition';
 import type { ReceiptItem, Transaction } from '@/types';
+import { findDuplicateCandidates, type DuplicateCandidate } from '@/lib/duplicate';
+import { DuplicateConfirmDialog } from '@/pages/ledger/components/DuplicateConfirmDialog';
 
 interface ReceiptSheetProps {
   open: boolean;
@@ -35,8 +37,11 @@ function itemSubtotal(item: ReceiptItem): number {
 }
 
 export function ReceiptSheet({ open, onClose }: ReceiptSheetProps) {
-  const { upsert } = useApp();
+  const { state, upsert } = useApp();
   const fileRef = useRef<HTMLInputElement>(null);
+
+  const [candidates, setCandidates] = useState<DuplicateCandidate[]>([]);
+  const [pendingDraft, setPendingDraft] = useState<Transaction | null>(null);
 
   const [items, setItems] = useState<ReceiptItem[]>([EMPTY_ITEM]);
   const [totalText, setTotalText] = useState('');
@@ -105,7 +110,15 @@ export function ReceiptSheet({ open, onClose }: ReceiptSheetProps) {
     }
   };
 
-  const handleSave = () => {
+  const persist = (tx: Transaction) => {
+    upsert('transactions', tx);
+    toast.success('小票已入账，可在账本中查看或修改');
+    setCandidates([]);
+    setPendingDraft(null);
+    onClose();
+  };
+
+  const handleSave = async () => {
     const validItems = items.filter((it) => it.name.trim() || it.unitPrice !== null || it.subtotal !== null);
     if (effectiveTotal <= 0) {
       toast.error('请填写商品金额或总计');
@@ -139,9 +152,46 @@ export function ReceiptSheet({ open, onClose }: ReceiptSheetProps) {
       createdAt: stamps.createdAt,
       updatedAt: stamps.updatedAt,
     };
-    upsert('transactions', tx);
-    toast.success('小票已入账，可在账本中查看或修改');
+
+    try {
+      const found = await findDuplicateCandidates(
+        {
+          type: tx.type,
+          category: tx.category,
+          merchant: tx.merchant,
+          amount: tx.amount,
+          occurredAt: tx.occurredAt,
+          barcode: tx.barcode,
+          receiptImage: tx.receiptImage,
+          createdAt: tx.createdAt,
+        },
+        state.transactions,
+      );
+      if (found.length > 0) {
+        setPendingDraft(tx);
+        setCandidates(found);
+        return;
+      }
+    } catch {
+      // 检测异常：降级直接保存
+    }
+    persist(tx);
+  };
+
+  const handleViewExisting = () => {
+    setCandidates([]);
+    setPendingDraft(null);
     onClose();
+    window.location.hash = '#/ledger';
+  };
+
+  const handleKeepEditing = () => {
+    setCandidates([]);
+    setPendingDraft(null);
+  };
+
+  const handleSaveAnyway = () => {
+    if (pendingDraft) persist(pendingDraft);
   };
 
   return (
@@ -295,6 +345,14 @@ export function ReceiptSheet({ open, onClose }: ReceiptSheetProps) {
           </AppButton>
         </div>
       </Modal>
+
+      <DuplicateConfirmDialog
+        open={candidates.length > 0}
+        candidates={candidates}
+        onViewExisting={handleViewExisting}
+        onKeepEditing={handleKeepEditing}
+        onSaveAnyway={handleSaveAnyway}
+      />
     </Sheet>
   );
 }

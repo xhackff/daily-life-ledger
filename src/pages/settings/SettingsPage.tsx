@@ -119,11 +119,11 @@ export function SettingsPage() {
         <dl className="flex flex-col gap-2 text-[var(--fs-base)]">
           <div className="flex justify-between">
             <dt className="text-[var(--muted-foreground)]">应用名称</dt>
-            <dd>日常台账</dd>
+            <dd>雨中客日常台账</dd>
           </div>
           <div className="flex justify-between">
             <dt className="text-[var(--muted-foreground)]">版本</dt>
-            <dd className="tabular-nums">0.1.0（versionCode 1）</dd>
+            <dd className="tabular-nums">0.2.0（versionCode 2）</dd>
           </div>
           <div className="flex justify-between">
             <dt className="text-[var(--muted-foreground)]">包名</dt>
