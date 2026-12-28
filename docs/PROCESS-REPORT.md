@@ -1,4 +1,4 @@
-# 雨中客日常台账 · 项目流程报告（0.2.0）
+# 雨中客日常台账 · 项目流程报告（0.2.1）
 
 > 工程根：`/home/user/Doubao/chats/38456161185018370/daily-ledger-app`
 > 报告日期：2026-12-28（Asia/Shanghai，UTC+8）
@@ -49,6 +49,7 @@
 | 原生插件 | camera / filesystem / local-notifications / share | 6.1.3 / 6.0.4 / 6.1.3 / 6.0.4 |
 | 条码解码 | @zxing/library | 0.21.3 |
 | OCR | tesseract.js | 5.1.1 |
+| 硬件返回 | @capacitor/app | 6.0.3（Capacitor 6 大版本；0.2.1 新增） |
 
 ### 2.2 复用原则
 
@@ -179,6 +180,40 @@ src/
 - 现有表单文本字段（商家、商品、药品、备注等）为普通大输入框 / 多行备注框，可接收系统键盘输入、手写输入、语音转写文本与粘贴内容。
 - 系统键盘能力由安卓机型与系统版本决定；方言识别、离线语音、键盘手写可用性需在目标真机复核。
 
+### 5.3 0.2.1 修复条目（问题 → 修复 → 验证方式）
+
+> 本轮在 0.2.0 基础上叠加设置页返回、称重 / 小票抽屉可用性与 OCR 状态如实化；未改包名 `com.daily.ledger`、数据库名与 `.gitignore`，未执行 git 写操作。验证为 typecheck + 生产构建 + 源码逻辑走查，未做真机测试。
+
+#### 5.3.1 设置页无法返回
+
+- **问题复现**：`/settings` 由 `AppLayout` 隐藏底部导航；`SettingsPage` 无返回按钮，也未注册硬件返回监听，选完字号后被困在设置页。
+- **修复**：头部 `/settings` 替换为大号「← 返回」按钮（`goHome` 优先路由跳转、兜底改 hash）；页面底部 sticky「← 返回首页」按钮；`@capacitor/app@6.0.3` 注册 `backButton` 监听——设置页回首页，其他页 `canGoBack` 历史返回、否则 `exitApp()`；卸载移除监听，插件缺失整体兜底。字号切换只改 `data-font-scale` 与 Context，不重挂载路由。
+- **验证方式**：`npm run typecheck` 0 错误；走查 `AppLayout.tsx`、`SettingsPage.tsx` 返回链路；硬件返回实际表现待真机验证。
+
+#### 5.3.2 称重抽屉
+
+- **问题复现**：保存禁用条件不透明；自动计算总价可能覆盖手填；纯条码场景无补全提示；取消 / 关闭可能丢失已填内容。
+- **修复**：保存条件 `confirmedTotal !== null && confirmedTotal > 0`，无效时禁用 + 提示；`totalEdited` 保证手改总价不被回填覆盖；`barcodeOnly` 触发条码补全警示；`hasContent` 非空时取消 / 关闭先走「放弃这次填写？」确认框。
+- **验证方式**：typecheck 0 错误；走查 `WeighLabelSheet.tsx` 条件、副作用与确认分支；按钮状态与交互待真机回归。
+
+#### 5.3.3 小票抽屉
+
+- **问题复现**：OCR 乱码 / 解析为空 / 总计 0 阻塞手动录入保存；失败场景缺少「有原文未解析金额」与「完全没识别到」的区分；原文不便复制；拍照无构图引导。
+- **修复**：`effectiveTotal` 取手填总额优先、否则明细小计汇总；`canSave = effectiveTotal > 0`，手填有效总额或任一明细有效金额即可保存；OCR 四态提示（识别中 / 有条码 / 有原文未提取金额 / 完全没识别到）；原文 `readOnly` 可长按选择 +「复制原文」按钮（剪贴板失败降级长按提示）；拍照入口加大字构图引导。
+- **验证方式**：typecheck 0 错误；以「OCR 乱码、金额 0、用户手填总额」样例走查保存条件，确认按钮可点且保存走手动金额；真机待验证。
+
+#### 5.3.4 OCR 边界与 ML Kit 取舍
+
+- **问题复现**：识别失败早期被 catch 静默为空，易被误认为已自动填字。
+- **修复 / 取舍**：条码本地离线；tesseract 文字识别依赖网络中文语言包，准确率受光线 / 版式影响、可能识别不出，结果仅辅助且必须人工核对；离线不可用时手动填写；不编造金额、商家、商品、重量、日期。ML Kit（`@capacitor-mlkit/text-recognition`）本轮**不接入**：Capacitor 6 兼容性、中文离线模型、包体体积与真机风险未验证；保留 tesseract（CDN）+ 手动补全，离线 ML Kit 列后续。除 `@capacitor/app` 外未新增原生依赖。
+- **验证方式**：走查 `recognition.ts` 降级路径与两抽屉状态分支；CDN 加载、弱网离线降级与准确率待真机 / 弱网验证。
+
+#### 5.3.5 清空数据确认文案
+
+- **问题复现**：确认弹窗未列删除范围，风险不透明。
+- **修复**：描述逐条列出日结打卡、收支与小票凭证、订单与取件码、血压 / 用药 / 喝水等健康记录，注明不可恢复；确认按钮「确认清空」。
+- **验证方式**：走查 `SettingsPage.tsx` 对话框文案与重置接入；删除行为待真机复核。
+
 ## 6. 集成、构建、打包与校验全过程
 
 ### 6.1 集成阶段
@@ -187,20 +222,20 @@ src/
 - 识别辅助统一收敛到 `recognition.ts`；条码（zxing）本地解码，OCR（tesseract.js）动态导入并失败降级。
 - 数据写入均经 `upsert` / `remove`；订单通过 `countedAsExpense` 与 `linkedTxId` 关联支出，避免重复扣账。
 
-### 6.2 类型检查与生产构建（0.2.0）
+### 6.2 类型检查与生产构建（0.2.1）
 
 - `npm install` 安装依赖；`npm run typecheck`：**0 错误**。
-- `npm run build`（Vite，产物 `dist/static`）：**成功**，3226 模块，约 8.69s。
+- `npm run build`（Vite，产物 `dist/static`）：**成功**，耗时约 8.61s；主 chunk 918,055 B。
 - 主 chunk 超过 500 kB 为体积提示（含 zxing 与 tesseract 运行时），非构建错误；产物字节明细见 `BUILD-REPORT.md` 第 5 节。
 
-### 6.3 安卓同步与打包（0.2.0）
+### 6.3 安卓同步与打包（0.2.1）
 
 - `npx cap copy android`：Web 产物同步进 `android/app/src/main/assets/public`。
-- Gradle：`android/` 目录执行 `gradle :app:assembleDebug --no-daemon`，**BUILD SUCCESSFUL**，耗时 1 分 49 秒；仅有依赖版本弃用提示，无编译错误。
+- Gradle：`android/` 目录执行 `gradle :app:assembleDebug --no-daemon`，**BUILD SUCCESSFUL**，耗时 1 分 29 秒；仅有依赖版本弃用提示，无编译错误。
 
-### 6.4 APK 校验（0.2.0）
+### 6.4 APK 校验（0.2.1）
 
-- `aapt2 dump badging`：包名 `com.daily.ledger`、versionCode 2、versionName 0.2.0、标签「雨中客日常台账」。
+- `aapt2 dump badging`：包名 `com.daily.ledger`、versionCode 3、versionName 0.2.1、标签「雨中客日常台账」。
 - `apksigner verify --print-certs`：v1、v2 签名通过；v3 / v3.1 / v4 关闭（debug 包常规）；记录证书与公钥 SHA-256。
 - `sha256sum` 计算 APK 文件 SHA-256；记录文件大小。
 - 校验结果与哈希值见 `BUILD-REPORT.md` 第 7 节与 `USAGE-REPORT.md` 第 5 节。
@@ -251,7 +286,7 @@ src/
 
 - 实时取景扫码（当前为已选图片元素解码）。
 - 商品库自动匹配；条码仅提供编码。
-- 完全离线 OCR（worker / wasm / 语言包未本地打包）。
+- 完全离线 OCR：tesseract worker / wasm / 语言包未本地打包；Google ML Kit 文字识别（`@capacitor-mlkit/text-recognition`）本轮因兼容性、中文模型、包体与真机风险未接入，列为后续评估项。
 - pHash 图片相似指纹；交易记录订单号字段与订单号重复匹配。
 - 应用内语音转文字输入；批量编辑收支；更多统计周期对比与报表导出。
 - 驿站地图展示、订单状态自动流转。
@@ -261,7 +296,7 @@ src/
 | 风险 | 说明 | 缓解 |
 | --- | --- | --- |
 | 数据仅本机 | 卸载 / 清数据未备份将丢失记录 | 设置页与教程明确备份前置要求；JSON 可跨机恢复 |
-| OCR 网络依赖 | 离线或加载失败返回空结果 | 静默降级手动填写；保留原图与条码；不编造金额 |
+| OCR 网络依赖 | 离线或加载失败返回空结果 | 给出四态状态提示后降级手动填写；保留原图、条码与 OCR 原文；不编造金额 |
 | debug 签名 | 非正式发布签名，覆盖安装可能受限 | 正式发布前配置 release keystore；更换签名前先卸载旧包 |
 | 通知后台送达 | 厂商后台策略可能拦截 | 真机授权并验证；应用内记录入口不依赖通知 |
 | 图表 WebView 兼容 | recharts 缩放 / 字号需真机复核 | 字号走 CSS 变量与 context；真机回归图表 |
@@ -287,5 +322,5 @@ src/
 | `docs/USAGE-REPORT.md` | 已实现功能逐模块对照代码、适老化、边界与校验信息 |
 | `docs/PROCESS-REPORT.md` | 本流程报告 |
 | `雨中客日常台账-安卓安装与使用教程.md` | 小白 / 老人向安装与使用步骤、FAQ、校验值 |
-| `release/雨中客日常台账-0.2.0.apk` | 最终调试安装包 |
-| `release/雨中客日常台账-0.2.0-离线归档.zip` | 离线保存的完整工程快照与交付文档 |
+| `release/雨中客日常台账-0.2.1.apk` | 最终调试安装包 |
+| `release/雨中客日常台账-0.2.1-离线归档.zip` | 离线保存的完整工程快照与交付文档 |

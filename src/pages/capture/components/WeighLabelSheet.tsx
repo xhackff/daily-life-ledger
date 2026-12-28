@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
-import { Camera, Trash2, X } from 'lucide-react';
+import { AlertTriangle, Camera, Copy, Info, Trash2, X } from 'lucide-react';
 import { Sheet, Modal } from '@/components/ui/modal';
 import { AppButton } from '@/components/ui/button';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { Label, Input, Textarea } from '@/components/ui/field';
 import { useApp, nowStamps, genId } from '@/store/AppContext';
 import { nowISO, parseMoney } from '@/lib/format';
@@ -18,6 +19,7 @@ import {
 import type { PriceUnit, Transaction, WeightUnit } from '@/types';
 import { findDuplicateCandidates, type DuplicateCandidate } from '@/lib/duplicate';
 import { DuplicateConfirmDialog } from '@/pages/ledger/components/DuplicateConfirmDialog';
+import { cn } from '@/lib/utils';
 
 interface WeighLabelSheetProps {
   open: boolean;
@@ -49,6 +51,12 @@ export function WeighLabelSheet({ open, onClose }: WeighLabelSheetProps) {
   const [merchant, setMerchant] = useState('');
   const [note, setNote] = useState('');
 
+  // 识别状态：loading / 是否解析出字段；总价是否被用户手动改过
+  const [recogLoading, setRecogLoading] = useState(false);
+  const [parsedAny, setParsedAny] = useState(false);
+  const [totalEdited, setTotalEdited] = useState(false);
+  const [confirmDiscard, setConfirmDiscard] = useState(false);
+
   useEffect(() => {
     if (!open) return;
     setReceiptImage(null);
@@ -63,13 +71,66 @@ export function WeighLabelSheet({ open, onClose }: WeighLabelSheetProps) {
     setTotalText('');
     setMerchant('');
     setNote('');
+    setRecogLoading(false);
+    setParsedAny(false);
+    setTotalEdited(false);
+    setConfirmDiscard(false);
   }, [open]);
 
   const computedTotal = computeWeighTotal(weight, weightUnit, unitPrice, priceUnit);
   const formula = weighFormulaText(weight, weightUnit, unitPrice, priceUnit, computedTotal);
   const confirmedTotal = totalText.trim() ? parseMoney(totalText) : computedTotal;
+  const canSave = confirmedTotal !== null && confirmedTotal > 0;
+
+  // 未手动改总价时，重量 × 单价算出的结果自动回填总价框；一旦手填即以手填为准
+  useEffect(() => {
+    if (computedTotal === null || totalEdited) return;
+    setTotalText(computedTotal.toFixed(2));
+  }, [computedTotal, totalEdited]);
+
+  const barcodeOnly =
+    Boolean(barcode.trim()) && weight === null && unitPrice === null && totalText.trim() === '';
+
+  const ocrHasText = ocrText.trim() !== '';
+
+  const copyOcrText = async () => {
+    if (!ocrHasText) {
+      toast.info('暂无 OCR 原文可复制');
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(ocrText);
+      toast.success('OCR 原文已复制');
+    } catch {
+      toast.info('复制失败，请长按原文选择后手动复制');
+    }
+  };
+
+  const hasContent = Boolean(
+    receiptImage ||
+      barcode.trim() ||
+      ocrText.trim() ||
+      weight !== null ||
+      unitPrice !== null ||
+      quantity !== null ||
+      totalText.trim() ||
+      merchant.trim() ||
+      note.trim(),
+  );
+
+  const requestClose = () => {
+    if (hasContent) setConfirmDiscard(true);
+    else onClose();
+  };
+
+  const closeAfterDiscard = () => {
+    setConfirmDiscard(false);
+    onClose();
+  };
 
   const runRecognition = async (image: string) => {
+    setRecogLoading(true);
+    setParsedAny(false);
     try {
       const [code, enhanced] = await Promise.all([decodeBarcode(image), enhanceForRecognition(image)]);
       if (code) setBarcode(code);
@@ -77,6 +138,9 @@ export function WeighLabelSheet({ open, onClose }: WeighLabelSheetProps) {
       setOcrText(text);
       if (text) {
         const guess = parseWeighLabel(text);
+        const anyField =
+          guess.weight !== null || guess.unitPrice !== null || guess.total !== null || guess.quantity !== null;
+        setParsedAny(anyField);
         if (guess.weight !== null) {
           setWeight(guess.weight);
           setWeightUnit(guess.weightUnit);
@@ -86,10 +150,16 @@ export function WeighLabelSheet({ open, onClose }: WeighLabelSheetProps) {
           setPriceUnit(guess.priceUnit);
         }
         if (guess.quantity !== null) setQuantity(guess.quantity);
-        if (guess.total !== null) setTotalText(guess.total.toFixed(2));
+        if (guess.total !== null) {
+          setTotalText(guess.total.toFixed(2));
+          setTotalEdited(true);
+        }
       }
     } catch {
-      // 识别失败：保留原图与条码，引导手动填写
+      // 识别失败：保留原图与条码，状态条提示手动补全，不编造金额
+      setParsedAny(false);
+    } finally {
+      setRecogLoading(false);
     }
   };
 
@@ -127,7 +197,7 @@ export function WeighLabelSheet({ open, onClose }: WeighLabelSheetProps) {
   };
 
   const handleSave = async () => {
-    if (confirmedTotal === null || confirmedTotal <= 0) {
+    if (!canSave) {
       toast.error('请填写重量、单价或总价');
       return;
     }
@@ -198,11 +268,33 @@ export function WeighLabelSheet({ open, onClose }: WeighLabelSheetProps) {
   };
 
   return (
-    <Sheet open={open} onClose={onClose} title="称重标签入账（人工核对）">
+    <Sheet open={open} onClose={requestClose} title="称重标签入账（人工核对）">
       <div className="flex flex-col gap-[var(--gap)]">
         <p className="text-[var(--fs-sm)] text-[var(--muted-foreground)]">
           条码通常只含编码、二维码不一定含价格；识别不到价格时保留条码和原图，由你手动填写，金额以确认为准。
         </p>
+
+        {recogLoading && (
+          <p className="flex items-center gap-2 rounded-[var(--radius)] bg-[var(--muted)] px-3 py-2 text-[var(--fs-sm)] text-[var(--muted-foreground)]">
+            <Info size={18} />
+            正在识别，也可直接手动填写
+          </p>
+        )}
+        {!recogLoading && barcode && (
+          <p className="flex items-center gap-2 rounded-[var(--radius)] bg-[var(--muted)] px-3 py-2 text-[var(--fs-sm)] text-[var(--muted-foreground)]">
+            <Info size={18} />
+            条码已识别：<span className="tabular-nums">{barcode}</span>
+          </p>
+        )}
+        {!recogLoading && (
+          <p className="flex items-center gap-2 rounded-[var(--radius)] bg-[var(--muted)] px-3 py-2 text-[var(--fs-sm)] text-[var(--muted-foreground)]">
+            {parsedAny
+              ? '已自动填入重量 / 单价 / 金额等，请核对修改'
+              : ocrHasText
+                ? '识别到标签文字，但未提取出重量 / 单价；请手动补全'
+                : '照片已保存；重量、单价、金额请按称重标签手动补全'}
+          </p>
+        )}
 
         <div>
           <Label>标签照片（先拍照 / 相册）</Label>
@@ -230,6 +322,9 @@ export function WeighLabelSheet({ open, onClose }: WeighLabelSheetProps) {
               <Camera size={20} /> 拍照 / 相册
             </AppButton>
           )}
+          <p className="mt-2 text-[var(--fs-xs)] text-[var(--muted-foreground)]">
+            正对标签、光线充足、四角完整、避免反光和倾斜
+          </p>
           <input
             ref={fileRef}
             type="file"
@@ -243,14 +338,20 @@ export function WeighLabelSheet({ open, onClose }: WeighLabelSheetProps) {
           />
         </div>
 
-        {barcode && (
-          <p className="text-[var(--fs-sm)] text-[var(--muted-foreground)]">
-            条码：<span className="tabular-nums">{barcode}</span>
+        {barcodeOnly && (
+          <p className="flex items-center gap-2 rounded-[var(--radius)] bg-[#f7ecd9] px-3 py-2 text-[var(--fs-sm)] font-semibold text-[var(--warn-amber)]">
+            <AlertTriangle size={18} />
+            条码通常只含编码，不能算出价格，请按称重标签补全重量、单价或总价
           </p>
         )}
         {ocrText && (
           <div>
-            <Label htmlFor="wl-ocr">OCR 原文（留痕，可核对）</Label>
+            <div className="mb-2 flex items-center justify-between">
+              <Label htmlFor="wl-ocr" className="mb-0">OCR 原文（留痕，可长按选择复制）</Label>
+              <AppButton size="sm" variant="ghost" onClick={copyOcrText}>
+                <Copy size={16} /> 复制原文
+              </AppButton>
+            </div>
             <Textarea
               id="wl-ocr"
               rows={2}
@@ -334,7 +435,10 @@ export function WeighLabelSheet({ open, onClose }: WeighLabelSheetProps) {
               inputMode="decimal"
               placeholder={computedTotal !== null ? `自动 ${computedTotal.toFixed(2)}` : '填写总价'}
               value={totalText}
-              onChange={(e) => setTotalText(e.target.value)}
+              onChange={(e) => {
+                setTotalText(e.target.value);
+                setTotalEdited(true);
+              }}
             />
           </div>
         </div>
@@ -357,11 +461,23 @@ export function WeighLabelSheet({ open, onClose }: WeighLabelSheetProps) {
           <Textarea id="wl-note" rows={2} value={note} onChange={(e) => setNote(e.target.value)} />
         </div>
 
+        {!canSave && (
+          <p className="flex items-center gap-2 text-[var(--fs-sm)] font-semibold text-[var(--expense)]">
+            <AlertTriangle size={18} />
+            请填写重量 + 单价，或直接填写总价
+          </p>
+        )}
+
         <div className="flex gap-[var(--gap)]">
-          <AppButton variant="outline" className="flex-1" onClick={onClose}>
+          <AppButton variant="outline" className="flex-1" onClick={requestClose}>
             取消
           </AppButton>
-          <AppButton variant="primary" className="flex-1" onClick={handleSave}>
+          <AppButton
+            variant="primary"
+            disabled={!canSave}
+            className={cn('flex-1 min-h-12', !canSave && 'opacity-50')}
+            onClick={handleSave}
+          >
             保存为支出
           </AppButton>
         </div>
@@ -374,6 +490,17 @@ export function WeighLabelSheet({ open, onClose }: WeighLabelSheetProps) {
           </AppButton>
         </div>
       </Modal>
+
+      <ConfirmDialog
+        open={confirmDiscard}
+        title="放弃这次填写？"
+        description="已填内容不会保存。"
+        confirmText="放弃并返回"
+        cancelText="继续填写"
+        danger
+        onConfirm={closeAfterDiscard}
+        onCancel={() => setConfirmDiscard(false)}
+      />
 
       <DuplicateConfirmDialog
         open={candidates.length > 0}

@@ -1,4 +1,6 @@
 import { useRef, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { ArrowLeft } from 'lucide-react';
 import { toast } from 'sonner';
 import { Card, CardTitle } from '@/components/ui/card';
 import { AppButton } from '@/components/ui/button';
@@ -16,6 +18,7 @@ const FONT_OPTIONS: { value: FontScale; label: string; desc: string }[] = [
 ];
 
 export function SettingsPage() {
+  const navigate = useNavigate();
   const { state, setFontScale, importState, resetAll, storageEstimate } = useApp();
   const fileRef = useRef<HTMLInputElement>(null);
   const [confirmReset, setConfirmReset] = useState(false);
@@ -123,7 +126,7 @@ export function SettingsPage() {
           </div>
           <div className="flex justify-between">
             <dt className="text-[var(--muted-foreground)]">版本</dt>
-            <dd className="tabular-nums">0.2.0（versionCode 2）</dd>
+            <dd className="tabular-nums">0.2.1（versionCode 3）</dd>
           </div>
           <div className="flex justify-between">
             <dt className="text-[var(--muted-foreground)]">包名</dt>
@@ -142,12 +145,21 @@ export function SettingsPage() {
       <ConfirmDialog
         open={confirmReset}
         title="清空全部数据"
-        description="将删除本机全部打卡、收支、订单、健康与喝水记录，且无法恢复。确定继续吗？"
-        confirmText="清空"
+        description="将删除本机全部日结打卡、收支记录与小票凭证、网购订单与取件码，以及血压、用药、喝水等健康记录，且无法恢复。确定继续吗？"
+        confirmText="确认清空"
         danger
         onConfirm={handleReset}
         onCancel={() => setConfirmReset(false)}
       />
+
+      <AppButton
+        size="lg"
+        onClick={() => navigate('/today')}
+        className="sticky bottom-4 mt-[var(--gap)] w-full min-h-12"
+      >
+        <ArrowLeft size={22} />
+        返回首页
+      </AppButton>
     </div>
   );
 }

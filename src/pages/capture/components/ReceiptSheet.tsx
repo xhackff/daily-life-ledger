@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
-import { Camera, Plus, Trash2, X } from 'lucide-react';
+import { Camera, Copy, Info, Plus, Trash2, X } from 'lucide-react';
 import { Sheet, Modal } from '@/components/ui/modal';
 import { AppButton } from '@/components/ui/button';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { Label, Input, Textarea } from '@/components/ui/field';
 import { useApp, nowStamps, genId } from '@/store/AppContext';
 import { nowISO, parseMoney } from '@/lib/format';
@@ -15,6 +16,7 @@ import {
 import type { ReceiptItem, Transaction } from '@/types';
 import { findDuplicateCandidates, type DuplicateCandidate } from '@/lib/duplicate';
 import { DuplicateConfirmDialog } from '@/pages/ledger/components/DuplicateConfirmDialog';
+import { cn } from '@/lib/utils';
 
 interface ReceiptSheetProps {
   open: boolean;
@@ -52,6 +54,10 @@ export function ReceiptSheet({ open, onClose }: ReceiptSheetProps) {
   const [barcode, setBarcode] = useState('');
   const [ocrText, setOcrText] = useState('');
 
+  const [recogLoading, setRecogLoading] = useState(false);
+  const [parsedAny, setParsedAny] = useState(false);
+  const [confirmDiscard, setConfirmDiscard] = useState(false);
+
   useEffect(() => {
     if (!open) return;
     setItems([EMPTY_ITEM]);
@@ -62,10 +68,46 @@ export function ReceiptSheet({ open, onClose }: ReceiptSheetProps) {
     setPreviewImage(null);
     setBarcode('');
     setOcrText('');
+    setRecogLoading(false);
+    setParsedAny(false);
+    setConfirmDiscard(false);
   }, [open]);
 
   const autoTotal = items.reduce((sum, it) => sum + itemSubtotal(it), 0);
   const effectiveTotal = totalText.trim() ? parseMoney(totalText) : Math.round(autoTotal * 100) / 100;
+  const canSave = effectiveTotal > 0;
+
+  const ocrHasText = ocrText.trim() !== '';
+
+  const copyOcrText = async () => {
+    if (!ocrHasText) {
+      toast.info('暂无 OCR 原文可复制');
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(ocrText);
+      toast.success('OCR 原文已复制');
+    } catch {
+      toast.info('复制失败，请长按原文选择后手动复制');
+    }
+  };
+
+  const hasItem = items.some(
+    (it) => it.name.trim() || it.qty !== null || it.unitPrice !== null || it.subtotal !== null,
+  );
+  const hasContent = Boolean(
+    receiptImage || barcode.trim() || ocrText.trim() || merchant.trim() || note.trim() || hasItem,
+  );
+
+  const requestClose = () => {
+    if (hasContent) setConfirmDiscard(true);
+    else onClose();
+  };
+
+  const closeAfterDiscard = () => {
+    setConfirmDiscard(false);
+    onClose();
+  };
 
   const updateItem = (index: number, patch: Partial<ReceiptItem>) => {
     setItems((prev) => prev.map((it, i) => (i === index ? { ...it, ...patch } : it)));
@@ -75,13 +117,19 @@ export function ReceiptSheet({ open, onClose }: ReceiptSheetProps) {
     setItems((prev) => (prev.length <= 1 ? prev : prev.filter((_, i) => i !== index)));
 
   const runRecognition = async (image: string) => {
+    setRecogLoading(true);
+    setParsedAny(false);
     try {
       const [code, enhanced] = await Promise.all([decodeBarcode(image), enhanceForRecognition(image)]);
       if (code) setBarcode(code);
       const text = await recognizeText(enhanced);
       setOcrText(text);
+      setParsedAny(Boolean(text));
     } catch {
-      // 失败保留原图，引导手动填写
+      // 失败保留原图，状态条提示手动填写，不编造金额
+      setParsedAny(false);
+    } finally {
+      setRecogLoading(false);
     }
   };
 
@@ -195,11 +243,31 @@ export function ReceiptSheet({ open, onClose }: ReceiptSheetProps) {
   };
 
   return (
-    <Sheet open={open} onClose={onClose} title="超市小票入账（人工核对）">
+    <Sheet open={open} onClose={requestClose} title="超市小票入账（人工核对）">
       <div className="flex flex-col gap-[var(--gap)]">
         <p className="text-[var(--fs-sm)] text-[var(--muted-foreground)]">
-          第一版不做自动文字识别结论：商品名称、数量、单价均可手动填写和修改；识别结果只作辅助留痕。
+          商品名称、数量、单价均可手动填写和修改；识别结果只作辅助留痕，金额以你确认为准。
         </p>
+
+        {recogLoading && (
+          <p className="flex items-center gap-2 rounded-[var(--radius)] bg-[var(--muted)] px-3 py-2 text-[var(--fs-sm)] text-[var(--muted-foreground)]">
+            <Info size={18} />
+            正在识别，也可直接手动填写
+          </p>
+        )}
+        {!recogLoading && barcode && (
+          <p className="flex items-center gap-2 rounded-[var(--radius)] bg-[var(--muted)] px-3 py-2 text-[var(--fs-sm)] text-[var(--muted-foreground)]">
+            <Info size={18} />
+            条码已识别：<span className="tabular-nums">{barcode}</span>
+          </p>
+        )}
+        {!recogLoading && (
+          <p className="flex items-center gap-2 rounded-[var(--radius)] bg-[var(--muted)] px-3 py-2 text-[var(--fs-sm)] text-[var(--muted-foreground)]">
+            {ocrHasText
+              ? '识别到小票文字，但未提取出金额；请手动填写商品与金额'
+              : '完全没识别到文字；商品、单价、金额请按小票手动补全'}
+          </p>
+        )}
 
         <div>
           <Label htmlFor="rc-merchant">商家 / 超市名称（可选）</Label>
@@ -277,6 +345,9 @@ export function ReceiptSheet({ open, onClose }: ReceiptSheetProps) {
             <AppButton size="md" variant="outline" onClick={handleNativePick}>
               <Camera size={20} /> 拍照 / 相册
             </AppButton>
+            <p className="mt-2 text-[var(--fs-xs)] text-[var(--muted-foreground)]">
+              正对小票、光线充足、四角完整、避免反光和倾斜
+            </p>
           </div>
         </div>
         {receiptImage && (
@@ -294,14 +365,14 @@ export function ReceiptSheet({ open, onClose }: ReceiptSheetProps) {
             </AppButton>
           </div>
         )}
-        {barcode && (
-          <p className="text-[var(--fs-sm)] text-[var(--muted-foreground)]">
-            条码：<span className="tabular-nums">{barcode}</span>
-          </p>
-        )}
         {ocrText && (
           <div>
-            <Label htmlFor="rc-ocr">OCR 原文（留痕，可核对）</Label>
+            <div className="mb-2 flex items-center justify-between">
+              <Label htmlFor="rc-ocr" className="mb-0">OCR 原文（留痕，可长按选择复制）</Label>
+              <AppButton size="sm" variant="ghost" onClick={copyOcrText}>
+                <Copy size={16} /> 复制原文
+              </AppButton>
+            </div>
             <Textarea
               id="rc-ocr"
               rows={2}
@@ -328,11 +399,23 @@ export function ReceiptSheet({ open, onClose }: ReceiptSheetProps) {
           <Textarea id="rc-note" rows={2} value={note} onChange={(e) => setNote(e.target.value)} />
         </div>
 
+        {!canSave && (
+          <p className="flex items-center gap-2 text-[var(--fs-sm)] font-semibold text-[var(--expense)]">
+            <Info size={18} />
+            请填写商品金额或总计
+          </p>
+        )}
+
         <div className="flex gap-[var(--gap)]">
-          <AppButton variant="outline" className="flex-1" onClick={onClose}>
+          <AppButton variant="outline" className="flex-1" onClick={requestClose}>
             取消
           </AppButton>
-          <AppButton variant="primary" className="flex-1" onClick={handleSave}>
+          <AppButton
+            variant="primary"
+            disabled={!canSave}
+            className={cn('flex-1 min-h-12', !canSave && 'opacity-50')}
+            onClick={handleSave}
+          >
             保存为支出
           </AppButton>
         </div>
@@ -345,6 +428,17 @@ export function ReceiptSheet({ open, onClose }: ReceiptSheetProps) {
           </AppButton>
         </div>
       </Modal>
+
+      <ConfirmDialog
+        open={confirmDiscard}
+        title="放弃这次填写？"
+        description="已填内容不会保存。"
+        confirmText="放弃并返回"
+        cancelText="继续填写"
+        danger
+        onConfirm={closeAfterDiscard}
+        onCancel={() => setConfirmDiscard(false)}
+      />
 
       <DuplicateConfirmDialog
         open={candidates.length > 0}
